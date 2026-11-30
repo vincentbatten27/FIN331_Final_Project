@@ -6,6 +6,10 @@ n_firms,5
 n_insiders,7
 n_events_with_returns,2
 n_10b5_1_trades,1
+n_purchases_in_sample_window,15
+n_window_2021_opportunistic,5
+n_window_2021_routine,5
+n_window_2021_unclassified,5
 n_role_CFO,9
 n_role_CEO,6
 n_trade_type_routine,5

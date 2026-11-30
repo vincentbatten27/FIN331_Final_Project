@@ -2,10 +2,11 @@
 
 Owner: Developer (Eric).
 
-Output : daily adjusted prices for the v0_universe tickers and config.MARKET_PROXY
+Output : daily adjusted prices for the tickers with a purchase in the sample window
+         and config.MARKET_PROXY
          in data/raw/prices/<ticker>.csv (date, close), then data/raw/prices_done.flag.
-Window : from about 400 calendar days before config.V0_EVENT_START (to cover
-         config.ESTIMATION_WINDOW) to 40 days after config.V0_EVENT_END.
+Window : from about 400 calendar days before config.SAMPLE_START (to cover
+         config.ESTIMATION_WINDOW) to 40 days after config.SAMPLE_END.
          Both buffers are derived from the config windows (CAL_PER_TRADING_DAY).
 Rules  : yfinance only; skip files already downloaded; record the date pulled in
          DATA_SOURCES.md; report tickers with missing prices instead of dropping
@@ -23,7 +24,6 @@ import pandas as pd
 import yfinance as yf
 
 import config
-import sp500_membership
 
 PRICES_DIR = config.DATA_RAW / "prices"
 FLAG = config.DATA_RAW / "prices_done.flag"
@@ -31,8 +31,8 @@ CAL_PER_TRADING_DAY = 1.6  # generous calendar-days-per-trading-day, so windows 
 
 
 def window() -> tuple[date, date]:
-    start = config.V0_EVENT_START - timedelta(days=round(-config.ESTIMATION_WINDOW[0] * CAL_PER_TRADING_DAY))
-    end = config.V0_EVENT_END + timedelta(days=round(config.EVENT_WINDOW[1] * 2))
+    start = config.SAMPLE_START - timedelta(days=round(-config.ESTIMATION_WINDOW[0] * CAL_PER_TRADING_DAY))
+    end = config.SAMPLE_END + timedelta(days=round(config.EVENT_WINDOW[1] * 2))
     return start, end
 
 
@@ -59,7 +59,9 @@ def fetch(ticker: str, start: date, end: date) -> pd.DataFrame:
 def main() -> None:
     PRICES_DIR.mkdir(parents=True, exist_ok=True)
     start, end = window()
-    tickers = list(pd.read_csv(sp500_membership.UNIVERSE_CSV)["ticker"]) + [config.MARKET_PROXY]
+    tx = pd.read_csv(config.TRANSACTIONS_CSV, parse_dates=["filing_date"])
+    events = tx[tx["filing_date"] >= pd.Timestamp(config.SAMPLE_START)]
+    tickers = sorted(events["ticker"].unique()) + [config.MARKET_PROXY]
     missing = []
     for t in tickers:
         path = price_path(t)

@@ -5,8 +5,8 @@ Owner: Developer (Eric).
 Inputs : SEC insider transactions data sets (quarterly zips), listed on
          DATASETS_PAGE. Field layout: the SEC readme (README_URL), saved to
          data/raw/docs/ alongside the zips.
-Output : zips in data/raw/ for every quarter from config.V0_HISTORY_START to
-         config.V0_EVENT_END, then write data/raw/sec_done.flag.
+Output : zips in data/raw/ for every quarter from config.HISTORY_START to
+         config.SAMPLE_END, then write data/raw/sec_done.flag.
 Needs  : config.sec_user_agent() (set SEC_USER_AGENT in .env; never commit .env).
 Rules  : skip files already downloaded; record source URL and date pulled in
          DATA_SOURCES.md.
@@ -75,7 +75,7 @@ def main() -> None:
         download(session, README_URL, readme)
 
     links = zip_links(session)
-    wanted = quarters(config.V0_HISTORY_START, config.V0_EVENT_END)
+    wanted = quarters(config.HISTORY_START, config.SAMPLE_END)
     missing = [q for q in wanted if q not in links]
     if missing:
         sys.exit(f"No zip linked on {DATASETS_PAGE} for: {', '.join(missing)}. Stopping.")

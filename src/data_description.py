@@ -6,6 +6,7 @@ Every number is computed from the input files; nothing is typed in.
 import pandas as pd
 
 import analyst_io as aio
+import config
 
 
 def describe(tx: pd.DataFrame, panel: pd.DataFrame) -> pd.DataFrame:
@@ -18,6 +19,11 @@ def describe(tx: pd.DataFrame, panel: pd.DataFrame) -> pd.DataFrame:
         ("n_events_with_returns", panel["accession"].nunique()),
         ("n_10b5_1_trades", int(tx["is_10b5_1"].sum())),
     ]
+    window = tx[tx["filing_date"].between(pd.Timestamp(config.SAMPLE_START),
+                                          pd.Timestamp(config.SAMPLE_END))]
+    rows.append(("n_purchases_in_sample_window", len(window)))
+    for (year, kind), n in window.groupby([window["filing_date"].dt.year, "trade_type"]).size().items():
+        rows.append((f"n_window_{year}_{kind}", int(n)))
     for role, n in tx["role"].value_counts().items():
         rows.append((f"n_role_{role}", int(n)))
     for kind, n in tx["trade_type"].value_counts().items():
