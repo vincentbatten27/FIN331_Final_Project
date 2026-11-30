@@ -102,6 +102,36 @@ def show(name: str, title: str, note: str, percent: list[str]) -> None:
 show("difference_opp_minus_routine.csv", "Opportunistic minus routine",
      "Welch standard error. The second row counts one event per firm, filing day and trade type.",
      ["mean_opportunistic", "mean_routine", "difference", "se"])
+
+
+def crash_warning() -> None:
+    """Say in words how the gap changes without the Feb-Apr 2020 filings."""
+    path, is_sample = resolve("robustness_by_trade_type.csv")
+    if path is None or is_sample:
+        return
+    table = pd.read_csv(path).set_index("trade_type")
+    if not {"opportunistic", "routine"} <= set(table.index):
+        return
+    o, r = table.loc["opportunistic"], table.loc["routine"]
+    gap_all = o["mean_car"] - r["mean_car"]
+    gap_out = o["mean_car_not_crash"] - r["mean_car_not_crash"]
+    if pd.isna(gap_all) or pd.isna(gap_out):
+        return
+    verdict = ("is smaller" if abs(gap_out) < abs(gap_all) else "is not smaller")
+    st.warning(
+        f"**COVID crash period:** the gap {verdict} without purchases filed February to "
+        f"April 2020. Using all events, opportunistic minus routine is "
+        f"{gap_all * 100:+.2f} percentage points. Outside those months it is "
+        f"{gap_out * 100:+.2f} points: opportunistic {o['mean_car_not_crash']:.2%} "
+        f"({int(o['n_not_crash'])} of {int(o['n'])} events) and routine "
+        f"{r['mean_car_not_crash']:.2%} ({int(r['n_not_crash'])} of {int(r['n'])} events). "
+        "This split was run after the headline result was seen, the groups are small, and "
+        "it does not show that the crash or other macro events caused the gap. "
+        f"Source: {rel(path)}"
+    )
+
+
+crash_warning()
 show("robustness_by_trade_type.csv", "How sensitive is it?",
      "Run after the headline result was seen, as diagnostics. 'crash' = events filed "
      "Feb-Apr 2020; t_monthly uses one average per filing month.",
