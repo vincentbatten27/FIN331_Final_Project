@@ -84,3 +84,16 @@ else:
             "these are measured."
         )
     st.caption(f"Source: {path.relative_to(config.ROOT).as_posix()}")
+
+    # How much weight the gap can bear (the headline test written by src/report.py).
+    test_path = path.parent / "difference_opp_minus_routine.csv"
+    if test_path.exists():
+        test = pd.read_csv(test_path).set_index("spec").loc["per_purchase"]
+        if pd.notna(test["t_stat"]):
+            st.info(
+                f"Test of opportunistic minus routine: t = {test['t_stat']:.2f} "
+                f"(standard error {test['se'] * 100:.2f} percentage points). A t-statistic "
+                "under about 2 in size means the gap cannot be told apart from zero. "
+                "See **Results** for how sensitive it is."
+            )
+        st.caption(f"Source: {test_path.relative_to(config.ROOT).as_posix()}")

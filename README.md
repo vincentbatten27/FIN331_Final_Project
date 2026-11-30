@@ -11,11 +11,12 @@ historical CAR of similar trades.
 Free data only: SEC insider transactions data sets, yfinance, and the yearly
 Jan-1 S&P 500 constituent list in `data/reference/`. No WRDS, no paid data, no API keys.
 
-**Status (Checkpoint 2, v0):** the pipeline runs end to end on a small sample
-(10 firms, events filed Jan-Jun 2021). That sample has too few events for the
-routine-vs-opportunistic comparison; see `outputs/data_description.csv`,
-`outputs/summary_by_trade_type.csv`, the wider all-firm test in
-`dev/all_firms_test/`, and the open issues in `audits/`.
+**Status (v1, full sample):** events filed 2020-2022 by CEOs and CFOs of S&P 500
+firms. Opportunistic purchases averaged a higher CAR than routine ones, but the
+difference is **not statistically significant** and is sensitive to one event and to
+the Feb-Apr 2020 crash. Numbers are in `outputs/difference_opp_minus_routine.csv`,
+`outputs/summary_by_trade_type.csv` and `outputs/robustness_by_trade_type.csv`;
+see `audits/05_audit_response.md`.
 
 ## How to run
 
@@ -29,7 +30,9 @@ python run_all.py --force         # rebuild everything
 streamlit run app.py              # dashboard
 ```
 
-`python run_all.py --sample` only checks the fake files in `data/sample/` against the schemas.
+A full rebuild needs `SEC_USER_AGENT` and downloads the SEC files for 2017-2022.
+The steps after `build_transactions` can be rerun from the committed `data/output/`
+files (prices still come from yfinance). `python run_all.py --sample` only checks the fake files in `data/sample/` against the schemas.
 New to the team? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Unit of observation
@@ -63,8 +66,9 @@ scripts (see Team and roles).
 | 3. S&P 500 membership (yearly Jan-1 lists) | `src/sp500_membership.py` | `data/output/sp500_membership.csv` | Developer |
 | 4. Prices, market proxy, factors | `src/fetch_prices.py` | `data/raw/` | Developer |
 | 5. Event study (market model, AR, CAR) | `src/event_study.py` | `data/output/event_panel.csv` | Developer |
-| 6. Routine / opportunistic classification | `src/classify_insiders.py` | `trade_type` in `transactions.csv` | Analyst |
+| 6. Routine / opportunistic classification (reads `insider_history.csv`) | `src/classify_insiders.py` | `trade_type` in `transactions.csv` | Analyst |
 | 7. Tables and figures | `src/report.py` | `outputs/` | Analyst |
+| 7b. Funnel and sensitivity diagnostics | `src/robustness.py` | `outputs/` | Analyst |
 | 8. Dashboard | `app.py` | (reads `outputs/`; sample data until real files exist) | Product manager |
 | Hand check of random rows vs. EDGAR | `src/hand_check.py` | `audits/` | Analyst (everyone helps check) |
 
@@ -103,6 +107,12 @@ a column.
 | AR | float | `ret - expected` |
 | CAR | float | Cumulative AR from `t = EVENT_WINDOW[0]` through `t` |
 
+### `insider_history.csv` (input to the classifier)
+
+One row per open-market buy or sale (`trans_code` P or S) by each insider-firm pair
+in `transactions.csv`, under any title, from `config.HISTORY_START`: `accession`,
+`issuer_cik`, `insider_cik`, `filing_date`, `trans_date`, `trans_code`.
+
 ## Choices
 
 All live in `src/config.py`.
@@ -110,9 +120,8 @@ All live in `src/config.py`.
 | Choice | Value | Status |
 |---|---|---|
 | Python | 3.12 | decided |
-| v0 sample (Checkpoint 2) | 10 tickers (seed 331) from the Jan-1-2021 S&P 500 list; events filed 2021-01-01 to 2021-06-30 | in use |
-| Full-study sample (v1 target) | filings 2020-01-01 to 2022-12-31 (3-year MVP) | planned |
-| History for the routine rule | 3 prior years of purchases (v0: from 2018-01-01; full study: from 2017-01-01) | in use |
+| Sample (v1) | filings 2020-01-01 to 2022-12-31; firms on the Jan-1 S&P 500 list of the filing year | in use |
+| Trade history for the routine rule | open-market buys and sales from 2017-01-01 | in use |
 | Roles | CEO, CFO | decided |
 | Event date | filing date | decided (hard rule) |
 | Event window | (+1, +20) trading days | decided |
@@ -120,7 +129,7 @@ All live in `src/config.py`.
 | Benchmark | market model on SPY | in use |
 | Size filter | usd_value >= $10,000 | in use |
 | 10b5-1 | flagged; excluded from the main spec | in use |
-| Routine rule | same calendar month in each of the prior 3 years (Cohen et al.); v0 history is purchases only | in use |
+| Routine rule | Cohen et al. (NBER w16454): labels set each January 1; needs a trade in each of the 3 prior years; routine = same calendar month in all 3; otherwise opportunistic; everyone else unclassified | in use |
 | Seed | 331 | decided |
 
 ## Team and roles
@@ -166,24 +175,26 @@ specs_tried.md    log of every specification run
 
 ## Threats to validity
 
-- **Sample size:** the v0 sample (10 firms, six months) produced too few events to compare
-  routine and opportunistic purchases. A wider test in `dev/all_firms_test/` finds
-  more events but few routine ones; the full study needs a longer period.
-- **Survivorship:** firms delisted or acquired during the sample may be missing
-  from free price data (yfinance), biasing returns upward. The all-firm test lists
-  the tickers without prices in `dev/all_firms_test/coverage.csv`.
-- **Look-ahead:** the event is dated at the filing date; routine classification
-  uses only filings dated before each trade.
-- **S&P 500 membership:** based on yearly Jan-1 lists, not dated index changes.
-  Additions and removals during a year are misdated, and the v0 universe is drawn
-  from the same list used to check it. Planned fix: membership spells from dated
-  changes (see `audits/03_audit_response.md`).
-- **Overlapping events:** repeated purchases by the same insider or firm within
-  20 trading days share return windows, so observations are not independent.
+- **Weak headline:** the opportunistic and routine groups are small, and the gap
+  between them is not significant. It mostly disappears without the largest event or
+  outside Feb-Apr 2020, and the medians favor routine
+  (`outputs/robustness_by_trade_type.csv`).
+- **Concentration:** most routine events come from one insider who bought monthly, so
+  the routine group says little about routine insiders in general.
+- **Filters:** most routine purchases are under the size filter and drop out
+  (`outputs/sample_funnel.csv`). Most events are unclassified, mainly because the
+  insider did not trade in all three prior years.
+- **Survivorship:** some firms, many later acquired or delisted, have no yfinance
+  prices, so their events are dropped. This can bias returns upward.
+- **S&P 500 membership:** yearly Jan-1 lists, not dated index changes. Mid-year
+  changes are missed. The list appears to use some later ticker symbols, so renamed
+  firms can be missed too.
+- **Look-ahead:** events are dated at filing; labels use only trades filed before
+  January 1 of the label year; the market model ends 30 trading days before the event.
+- **Dependence:** events cluster in time and overlap, so simple t-stats overstate
+  precision. `t_monthly` in the diagnostics is one partial check. No trading costs.
 - **10b5-1 plans:** before 2023 the flag comes from footnote and remark text, not a
   structured field, so it can be wrong in either direction.
-- **Classification:** a purchase is labelled opportunistic when it is not routine, including an
-  insider's first purchase in the data. History is purchases only.
-- **Data quality:** the EDGAR hand check (`audits/hand_check_v0.csv`) found one purchase
-  that is not an informative insider decision (shares bought by an executive's
-  relative) and small rounding differences in `usd_value` (prices are rounded to cents).
+- **Data quality:** roles come from free-text titles. The EDGAR hand check covers the
+  v0 rows (`audits/hand_check_v0.csv`) and one v1 event, not a v1 random sample. It
+  found one purchase made by an executive's relative.
