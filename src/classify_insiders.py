@@ -1,45 +1,56 @@
 """Step 6: routine vs opportunistic classification (Cohen, Malloy & Pomorski 2012).
 
-Rule (proposed; see specs_tried.md):
-  * A purchase is ROUTINE if the insider also bought in the same calendar month in
-    each of the prior config.ROUTINE_LOOKBACK_YEARS years.
-  * Otherwise OPPORTUNISTIC.
-  * UNCLASSIFIED if the data does not reach back far enough (the lookback window
-    starts before config.V0_HISTORY_START), so we cannot tell.
-No look-ahead: only purchases whose FILING date is strictly before the current
-purchase's filing date are used as history.
-v0 limitation: history is purchases only (the transactions file holds no sales).
+The rule, as described in NBER working paper 16454 ("Decoding Inside Information"):
+  * Labels are set at the START of each calendar year Y, for each insider at each
+    firm, from trades in the config.ROUTINE_LOOKBACK_YEARS years before Y.
+  * An insider is classifiable only with at least one trade in EACH of those years.
+  * ROUTINE: traded in the same calendar month in all of those years.
+  * OPPORTUNISTIC: classifiable, with no such month.
+  * UNCLASSIFIED: everyone else (including first-time buyers).
+  * History is open-market purchases AND sales (config.HISTORY_CODES).
+A purchase gets the label for the year of its trade date.
+No look-ahead: only trades already FILED before January 1 of year Y are used.
 
-Real run : reads data/output/transactions.csv, rewrites its trade_type column, then
-           writes data/output/classified.flag.
---sample : reads data/sample/, writes data/temp/transactions_classified_sample.csv
-           (the sample files are never modified).
+Real run : reads data/output/transactions.csv and config.INSIDER_HISTORY_CSV,
+           rewrites the trade_type column, then writes data/output/classified.flag.
+--sample : reads data/sample/ (its purchases are the only history, so rows come out
+           unclassified); writes data/temp/transactions_classified_sample.csv.
 """
 import pandas as pd
 
 import analyst_io as aio
 import config
 
+KEY = ["issuer_cik", "insider_cik"]
 
-def classify(tx: pd.DataFrame, lookback_years: int, history_start) -> pd.Series:
+
+def label_for_year(trades: pd.DataFrame, year: int, lookback_years: int, history_start) -> str:
+    """Label of one insider-firm pair for calendar year `year`.
+    `trades` holds that pair's history (trans_date, filing_date)."""
+    first_needed = year - lookback_years
+    if first_needed < pd.Timestamp(history_start).year:
+        return "unclassified"  # the data does not reach back far enough
+    known = trades[(trades["filing_date"] < pd.Timestamp(year, 1, 1))
+                   & trades["trans_date"].dt.year.between(first_needed, year - 1)]
+    months = [set(known.loc[known["trans_date"].dt.year == y, "trans_date"].dt.month)
+              for y in range(first_needed, year)]
+    if not all(months):
+        return "unclassified"  # no trade in at least one of the prior years
+    return "routine" if set.intersection(*months) else "opportunistic"
+
+
+def classify(tx: pd.DataFrame, history: pd.DataFrame, lookback_years: int, history_start) -> pd.Series:
     """Return a trade_type Series aligned with tx.index."""
-    history_start = pd.Timestamp(history_start)
-    months_by_insider = {
-        cik: g[["filing_date", "trans_date"]] for cik, g in tx.groupby("insider_cik")
-    }
-    labels = {}
-    for idx, row in tx.iterrows():
-        window_start = row["trans_date"] - pd.DateOffset(years=lookback_years)
-        if window_start < history_start:
-            labels[idx] = "unclassified"
-            continue
-        g = months_by_insider[row["insider_cik"]]
-        past = g[g["filing_date"] < row["filing_date"]]  # strictly earlier filings only
-        seen = set(zip(past["trans_date"].dt.year, past["trans_date"].dt.month))
-        year, month = row["trans_date"].year, row["trans_date"].month
-        routine = all((year - k, month) in seen for k in range(1, lookback_years + 1))
-        labels[idx] = "routine" if routine else "opportunistic"
-    return pd.Series(labels, name="trade_type")
+    by_pair = {k: g for k, g in history.groupby(KEY)}
+    empty = history.iloc[0:0]
+    cache, labels = {}, []
+    for issuer, insider, trans in zip(tx["issuer_cik"], tx["insider_cik"], tx["trans_date"]):
+        key = (issuer, insider, trans.year)
+        if key not in cache:
+            cache[key] = label_for_year(by_pair.get((issuer, insider), empty), trans.year,
+                                        lookback_years, history_start)
+        labels.append(cache[key])
+    return pd.Series(labels, index=tx.index, name="trade_type")
 
 
 def main() -> None:
@@ -47,7 +58,12 @@ def main() -> None:
     tx_path, _, _ = aio.paths(args.sample)
     aio.require(tx_path, "transactions.csv")
     tx = aio.load_transactions(tx_path)
-    tx["trade_type"] = classify(tx, config.ROUTINE_LOOKBACK_YEARS, config.V0_HISTORY_START)
+    if args.sample:
+        history = tx[KEY + ["trans_date", "filing_date"]]
+    else:
+        aio.require(config.INSIDER_HISTORY_CSV, "insider_history.csv")
+        history = pd.read_csv(config.INSIDER_HISTORY_CSV, parse_dates=["filing_date", "trans_date"])
+    tx["trade_type"] = classify(tx, history, config.ROUTINE_LOOKBACK_YEARS, config.HISTORY_START)
     print(tx["trade_type"].value_counts().to_string())
     if args.sample:
         config.DATA_TEMP.mkdir(parents=True, exist_ok=True)

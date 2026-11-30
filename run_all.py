@@ -22,7 +22,7 @@ NOT_IMPLEMENTED = 2  # exit code a stub script uses
 # sp500_membership runs first: build_transactions and fetch_prices read v0_universe.csv.
 STEPS = [
     ("sp500_membership", "src/sp500_membership.py",
-     [config.DATA_OUTPUT / "sp500_membership.csv", config.DATA_OUTPUT / "v0_universe.csv"], "Developer"),
+     [config.DATA_OUTPUT / "sp500_membership.csv", config.DATA_OUTPUT / "universe.csv"], "Developer"),
     ("fetch_sec", "src/fetch_sec.py", [config.DATA_RAW / "sec_done.flag"], "Developer"),
     ("build_transactions", "src/build_transactions.py", [config.TRANSACTIONS_CSV], "Developer"),
     ("fetch_prices", "src/fetch_prices.py", [config.DATA_RAW / "prices_done.flag"], "Developer"),
@@ -30,6 +30,7 @@ STEPS = [
     ("classify_insiders", "src/classify_insiders.py", [config.DATA_OUTPUT / "classified.flag"], "Analyst"),
     ("data_description", "src/data_description.py", [config.OUTPUTS / "data_description.csv"], "Analyst"),
     ("report", "src/report.py", [config.OUTPUTS / "summary_by_trade_type.csv"], "Analyst"),
+    ("robustness", "src/robustness.py", [config.OUTPUTS / "robustness_by_trade_type.csv"], "Analyst"),
 ]
 
 

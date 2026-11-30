@@ -87,6 +87,29 @@ else:
     left.image(str(path), caption=f"Mean CAR with 95% confidence intervals. Source: {rel(path)}",
                width="stretch")
 
+# ---- Headline test and how fragile it is --------------------------------------
+def show(name: str, title: str, note: str, percent: list[str]) -> None:
+    path, is_sample = resolve(name)
+    if path is None:
+        return
+    st.subheader(title + (" (SAMPLE DATA)" if is_sample else ""))
+    st.dataframe(pd.read_csv(path), hide_index=True, width="stretch",
+                 column_config={c: st.column_config.NumberColumn(c, format="percent")
+                                for c in percent})
+    st.caption(f"{note} Source: {rel(path)}")
+
+
+show("difference_opp_minus_routine.csv", "Opportunistic minus routine",
+     "Welch standard error. The second row counts one event per firm, filing day and trade type.",
+     ["mean_opportunistic", "mean_routine", "difference", "se"])
+show("robustness_by_trade_type.csv", "How sensitive is it?",
+     "Run after the headline result was seen, as diagnostics. 'crash' = events filed "
+     "Feb-Apr 2020; t_monthly uses one average per filing month.",
+     ["share_positive", "mean_car", "median_car", "mean_car_without_largest",
+      "mean_of_monthly_means", "mean_car_crash", "mean_car_not_crash"])
+show("sample_funnel.csv", "From purchases to events",
+     "Purchases filed in the sample window. A purchase can fail more than one filter.", [])
+
 # ---- Data description --------------------------------------------------------
 st.subheader("The sample")
 path, _ = paths["data_description.csv"]

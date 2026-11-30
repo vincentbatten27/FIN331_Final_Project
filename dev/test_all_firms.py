@@ -1,4 +1,6 @@
-"""Test run: the v0 spec on every S&P 500 firm instead of V0_N_FIRMS (audit A2, step 1).
+"""HISTORICAL: used the v0 settings; runs only at commit e3099e5 or earlier.
+
+Test run: the v0 spec on every S&P 500 firm instead of V0_N_FIRMS (audit A2, step 1).
 
 Run from the repo root:   python dev/test_all_firms.py
 

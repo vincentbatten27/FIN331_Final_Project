@@ -4,7 +4,7 @@ Owner: Developer (Eric).
 
 Inputs : transactions.csv, prices in data/raw/.
 Output : config.EVENT_PANEL_CSV with exactly the columns in README.md.
-Do     : events = rows with filing_date in config.V0_EVENT_START..V0_EVENT_END,
+Do     : events = rows with filing_date in config.SAMPLE_START..SAMPLE_END,
          excluding 10b5-1 trades if config.EXCLUDE_10B5_1 and trades under
          config.MIN_USD_VALUE. Day 0 is the filing date; t counts trading days.
          Estimate the market model over config.ESTIMATION_WINDOW, require
@@ -39,7 +39,7 @@ def returns(ticker: str) -> pd.Series:
 
 
 def select_events(tx: pd.DataFrame) -> pd.DataFrame:
-    ev = tx[tx["filing_date"].between(pd.Timestamp(config.V0_EVENT_START), pd.Timestamp(config.V0_EVENT_END))]
+    ev = tx[tx["filing_date"].between(pd.Timestamp(config.SAMPLE_START), pd.Timestamp(config.SAMPLE_END))]
     ev = ev[ev["usd_value"] >= config.MIN_USD_VALUE]
     if config.EXCLUDE_10B5_1:
         ev = ev[ev["is_10b5_1"] == 0]

@@ -1,0 +1,4 @@
+trade_type,n,firms,insiders,events_from_largest_insider,mean_car,median_car,share_positive,mean_car_without_largest,months,mean_of_monthly_means,t_monthly,n_crash,mean_car_crash,n_not_crash,mean_car_not_crash
+opportunistic,1,1,1,1,-0.0078,-0.0078,0.0,,1,-0.0078,,0,,1,-0.0078
+routine,1,1,1,1,-0.0178,-0.0178,0.0,,1,-0.0178,,0,,1,-0.0178
+all,2,2,2,1,-0.012799999999999999,-0.012799999999999999,0.0,-0.0078,1,-0.012799999999999999,,0,,2,-0.012799999999999999

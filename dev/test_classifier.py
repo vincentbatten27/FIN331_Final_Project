@@ -1,8 +1,8 @@
 """Self-test for src/classify_insiders.py on a hand-built toy history.
 
 Run:  python dev/test_classifier.py
-Checks routine / opportunistic / unclassified labels and that later filings never
-change an earlier trade's label (no look-ahead).
+Checks each part of the paper's rule and that nothing filed after January 1 of the
+label year can change a label (no look-ahead).
 """
 import sys
 from pathlib import Path
@@ -12,44 +12,39 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from classify_insiders import classify  # noqa: E402
 
-
-def row(acc, insider, trans, filed):
-    return dict(accession=acc, insider_cik=insider,
-                trans_date=pd.Timestamp(trans), filing_date=pd.Timestamp(filed))
+START = "2017-01-01"
 
 
-HISTORY_START = "2018-01-01"
-rows = [
-    # insider 1: buys every November 2018-2021 -> the Nov 2021 trade is routine
-    row("a18", 1, "2018-11-05", "2018-11-07"),
-    row("a19", 1, "2019-11-04", "2019-11-06"),
-    row("a20", 1, "2020-11-03", "2020-11-05"),
-    row("a21", 1, "2021-11-02", "2021-11-04"),
-    # insider 2: bought in 2018 and 2020 only, then Nov 2021 -> opportunistic
-    row("b18", 2, "2018-11-05", "2018-11-07"),
-    row("b20", 2, "2020-11-03", "2020-11-05"),
-    row("b21", 2, "2021-11-02", "2021-11-04"),
-    # insider 3: first trade in Jan 2019, lookback reaches before the data -> unclassified
-    row("c19", 3, "2019-01-10", "2019-01-12"),
-]
-tx = pd.DataFrame(rows)
-labels = classify(tx, 3, HISTORY_START)
-got = dict(zip(tx["accession"], labels))
-expected = {"a18": "unclassified", "a19": "unclassified", "a20": "unclassified",
-            "a21": "routine", "b21": "opportunistic", "c19": "unclassified"}
-for acc, want in expected.items():
-    assert got[acc] == want, (acc, got[acc], want)
+def trades(insider, dates, issuer=1, filed_after_days=2):
+    t = pd.to_datetime(dates)
+    return pd.DataFrame({"issuer_cik": issuer, "insider_cik": insider, "trans_date": t,
+                         "filing_date": t + pd.Timedelta(days=filed_after_days)})
 
-# No look-ahead: dropping everything filed after the Nov 2021 trade changes nothing.
-later = pd.concat([tx, pd.DataFrame([row("a22", 1, "2022-11-01", "2022-11-03")])], ignore_index=True)
-assert classify(later, 3, HISTORY_START).loc[tx.index[tx["accession"] == "a21"][0]] == "routine"
 
-# A filing dated after the trade must not make it routine.
-fake = pd.DataFrame([
-    row("d21", 4, "2021-11-02", "2021-11-04"),
-    row("d18", 4, "2018-11-05", "2021-12-01"),   # filed late, after the trade
-    row("d19", 4, "2019-11-04", "2021-12-01"),
-    row("d20", 4, "2020-11-03", "2021-12-01"),
-])
-assert classify(fake, 3, HISTORY_START)[0] == "opportunistic"
+def label(insider, history, trade_date="2020-06-15", issuer=1):
+    tx = trades(insider, [trade_date], issuer)
+    return classify(tx, history, 3, START).iloc[0]
+
+
+# same month (November) in 2017, 2018, 2019 -> routine, whatever month the 2020 trade is in
+h = trades(1, ["2017-11-05", "2018-11-04", "2019-11-03"])
+assert label(1, h) == "routine"
+# a trade in each year, but no shared month -> opportunistic
+assert label(2, trades(2, ["2017-02-05", "2018-05-04", "2019-09-03"])) == "opportunistic"
+# a missing year -> unclassified, even with repeated months
+assert label(3, trades(3, ["2017-11-05", "2019-11-03", "2019-11-20"])) == "unclassified"
+# first-time buyer -> unclassified
+assert label(4, trades(99, ["2019-01-01"])) == "unclassified"
+# lookback reaches before the data -> unclassified
+assert label(1, h, trade_date="2019-06-15") == "unclassified"
+# history at a different firm does not count
+assert label(1, h, issuer=2) == "unclassified"
+# no look-ahead: a 2019 trade filed after Jan 1 2020 is not yet known
+late = pd.concat([trades(5, ["2017-11-05", "2018-11-04"]),
+                  trades(5, ["2019-11-03"], filed_after_days=90)])
+assert label(5, late) == "unclassified"
+# trades during the label year do not change that year's label
+more = pd.concat([trades(2, ["2017-02-05", "2018-05-04", "2019-09-03"]),
+                  trades(2, ["2020-02-01", "2020-05-01", "2020-09-01"])])
+assert label(2, more) == "opportunistic"
 print("classifier self-test passed")

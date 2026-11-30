@@ -27,19 +27,12 @@ SAMPLE_EVENT_PANEL_CSV = DATA_SAMPLE / "event_panel.csv"
 # Yearly S&P 500 constituents as of Jan 1 (one row per year, first column = year).
 SP500_YEARLY_CSV = ROOT / "data" / "reference" / "spx_yearly_tickers.csv"  # committed
 
-# ---- Sample period (by FILING date) -- proposed ------------------------------
-# 3-year MVP window. History before SAMPLE_START feeds the routine classifier.
+# ---- Sample period (by FILING date): v1 full sample ------------------------------
+# Events: every CEO/CFO purchase filed in this window by a firm on the Jan-1 S&P 500
+# list of the filing year. (The Checkpoint 2 v0 settings are in git at commit e3099e5.)
 SAMPLE_START = date(2020, 1, 1)
 SAMPLE_END = date(2022, 12, 31)
-HISTORY_START = date(2017, 1, 1)   # 3 prior years for the routine rule
-
-# ---- Checkpoint 2 (v0) scope -- proposed --------------------------------------------
-# Small end-to-end run. Draw V0_N_FIRMS tickers with SEED from the S&P 500 list
-# as of Jan 1 of V0_EVENT_START's year; never pick tickers by hand or from memory.
-V0_N_FIRMS = 10
-V0_EVENT_START = date(2021, 1, 1)   # filing dates
-V0_EVENT_END = date(2021, 6, 30)
-V0_HISTORY_START = date(2018, 1, 1)  # 3 prior years for the routine rule
+HISTORY_START = date(2017, 1, 1)   # trade history for the 3-year routine rule
 
 # ---- Event study ---------------------------------------------------------------
 EVENT_WINDOW = (1, 20)          # CAR[+1,+20] in trading days from the filing date
@@ -54,9 +47,14 @@ EXCLUDE_10B5_1 = True           # proposed: drop 10b5-1 trades from the main spe
 TRANSACTION_CODE = "P"          # Form 4 code P = open-market purchase
 TRADE_TYPES = ["routine", "opportunistic", "unclassified"]  # trade_type values
 
-# ---- Routine vs opportunistic (Cohen, Malloy & Pomorski 2012) -- proposed --------
-# Routine = traded in the same calendar month in each of the prior N years.
+# ---- Routine vs opportunistic (Cohen, Malloy & Pomorski 2012, NBER w16454) ------
+# Set at the start of each calendar year, per insider and firm, from the prior N years.
+# Classifiable only with at least one trade in EACH of those years. Routine = traded in
+# the same calendar month in all N years; every other classifiable insider is
+# opportunistic; everyone else is unclassified. History = open-market buys and sales.
 ROUTINE_LOOKBACK_YEARS = 3
+HISTORY_CODES = ["P", "S"]      # Form 4 codes: open-market purchase and sale
+INSIDER_HISTORY_CSV = DATA_OUTPUT / "insider_history.csv"
 
 # ---- Reproducibility -------------------------------------------------------------
 SEED = 331
